@@ -16,7 +16,7 @@
 [package]
 name = "osy-home"
 description = "Smart home agent (Arduino Pro Micro + IR Receiver, 4 Relays, 4 Servo, 2 Motors)."
-version = "0.2.0"
+version = "0.3.0"
 edition = "2024"
 
 [dependencies]

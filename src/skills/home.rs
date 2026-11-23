@@ -20,7 +20,7 @@ pub struct AliasAction {
 #[derive(Debug, Deserialize, Schema)]
 pub struct RelayAction {
     /// Relay index.
-    #[schema(min = 1, max = 4)]
+    #[schema(min = 0, max = 3)]
     pub index: usize,
     /// Relay state (enable/disable).
     pub enable: bool,
@@ -29,7 +29,7 @@ pub struct RelayAction {
 #[derive(Debug, Deserialize, Schema)]
 pub struct ServoAction {
     /// Servo index.
-    #[schema(min = 1, max = 4)]
+    #[schema(min = 0, max = 3)]
     pub index: usize,
     /// Servo rotation degress.
     #[schema(min = 0, max = 180)]
@@ -47,7 +47,7 @@ pub enum RotationMode {
 #[derive(Debug, Deserialize, Schema)]
 pub struct MotorAction {
     /// Motor index.
-    #[schema(min = 1, max = 2)]
+    #[schema(min = 0, max = 1)]
     pub index: usize,
     /// Motor state.
     pub enable: bool,
@@ -189,7 +189,7 @@ pub async fn handle_update(tx: Sender<Bytes>, query: ToolQuery<UpdateAction>) ->
         );
 
         // send command to user CLI
-        let result = Dialog::script(&tx, cmd, true, Duration::from_secs(180))
+        let result = Dialog::sudo_script(&tx, cmd, Duration::from_secs(180))
             .await?
             .ok_or(Error::OperationTimeout)?;
 

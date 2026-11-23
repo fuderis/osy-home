@@ -13,7 +13,7 @@ const SKETCH_CONFIG: &str = include_str!("../sketch/config.h");
 /// Unique identificator (for device recognition).
 pub const UUID: &str = "osy-home-controller";
 /// Firmware version (sketch).
-pub const VERSION: &str = "1.4.6";
+pub const VERSION: &str = "1.5.1";
 
 /// Arduino controller global state.
 static CONTROLLER: State<Option<Controller>> = State::new(|| None);
@@ -332,19 +332,25 @@ impl Controller {
         self.send_command(doc, None).await
     }
 
-    /// Sets relay state directly.
+    /// Sets relay state directly (0-based index: 0..3).
     pub async fn set_relay(&self, index: usize, enable: bool) -> Result<()> {
+        if index >= 4 {
+            return Err(Error::Custom(format!("Relay index out of range (0..3): {index}")).into());
+        }
         let doc = json!({"type": "relay", "index": index, "enable": enable});
         self.send_command(doc, None).await
     }
 
-    /// Sets servo state directly.
+    /// Sets servo state directly (0-based index: 0..3).
     pub async fn set_servo(&self, index: usize, degs: i32) -> Result<()> {
+        if index >= 4 {
+            return Err(Error::Custom(format!("Servo index out of range (0..3): {index}")).into());
+        }
         let doc = json!({"type": "servo", "index": index, "degs": degs});
         self.send_command(doc, None).await
     }
 
-    /// Sets motor state directly.
+    /// Sets motor state directly (0-based index: 0..1).
     pub async fn set_motor(
         &self,
         index: usize,
@@ -352,6 +358,9 @@ impl Controller {
         side: RotationMode,
         power: f32,
     ) -> Result<()> {
+        if index >= 2 {
+            return Err(Error::Custom(format!("Motor index out of range (0..1): {index}")).into());
+        }
         let doc = json!({"type": "motor", "index": index, "enable": enable, "side": side, "power": power});
         self.send_command(doc, None).await
     }

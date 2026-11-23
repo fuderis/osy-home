@@ -25,8 +25,8 @@ struct RuntimeTask {
     unsigned long last_packet_time;
 };
 
-// Array of tasks for background execution.
-RuntimeTask runtime_tasks[4] = {0};
+// Slots 0..3 for servos, slots 4..5 for motors (to avoid collisions).
+RuntimeTask runtime_tasks[6] = {0};
 
 IRrecv irrecv(RECV_PIN);
 decode_results results;
@@ -73,7 +73,7 @@ void loop() {
 void handle_background_tasks() {
   unsigned long now = millis();
 
-  for (uint8_t i = 0; i < 4; i++) {
+  for (uint8_t i = 0; i < 6; i++) {
     if (!runtime_tasks[i].active) continue;
 
     RuntimeTask& task = runtime_tasks[i];
@@ -132,35 +132,41 @@ void handle_serial_input() {
       execute_alias_by_name(name, pc_hold_ms);
     }
     else if (type == "relay") {
-      int index = doc["index"] | 0;
+      int index = doc["index"] | -1;
       if (index >= 0 && index < 4) {
+        uint8_t idx = (uint8_t)index;
         bool enabled = doc["enable"] | false;
-        relay_state[index] = enabled;
-        digitalWrite(relay_pins[index], enabled ? HIGH : LOW);
-        send_relay_to_pc(index, enabled);
+        relay_state[idx] = enabled;
+        digitalWrite(relay_pins[idx], enabled ? HIGH : LOW);
+        send_relay_to_pc(idx, enabled);
       }
     }
     else if (type == "servo") {
-      int index = doc["index"] | 0;
+      int index = doc["index"] | -1;
       if (index >= 0 && index < 4) {
+        uint8_t idx = (uint8_t)index;
         int target_deg = constrain(doc["degs"] | 0, 0, 180);
-        servos[index].write(target_deg);
-        send_servo_to_pc(index, target_deg);
+        servos[idx].write(target_deg);
+        send_servo_to_pc(idx, target_deg);
       }
     }
     else if (type == "motor") {
-      int index = doc["index"] | 0;
+      int index = doc["index"] | -1;
       if (index >= 0 && index < 2) {
+        uint8_t idx = (uint8_t)index;
         bool enable = doc["enable"] | false;
         String side = doc["side"] | "right";
         float power = doc["power"] | 0.0;
 
+        // Cancel any active background task for this motor when controlled directly via Serial
+        runtime_tasks[4 + idx].active = false;
+
         if (!enable) {
-          stop_motor(index);
-          send_motor_to_pc(index, 0, false, 0.0);
+          stop_motor(idx);
+          send_motor_to_pc(idx, 0, false, 0.0);
         } else {
-          start_motor(index, side, power);
-          send_motor_to_pc(index, (side == "right" || side == "Clockwise") ? 1 : -1, true, power);
+          start_motor(idx, side, power);
+          send_motor_to_pc(idx, (side == "right" || side == "Clockwise") ? 1 : -1, true, power);
         }
       }
     }
@@ -187,10 +193,10 @@ void handle_ir_code(unsigned long code) {
     AliasEntry alias = aliases[last_matched_alias];
     if (strcmp(alias.type, "motor") == 0 && alias.hold_enabled) {
       uint8_t m_idx = alias.index;
-      // update timer for the last package in the hold mode
-      for (uint8_t t = 0; t < 4; t++) {
-        if (runtime_tasks[t].active && runtime_tasks[t].dev_type == 3 && runtime_tasks[t].index == alias.index) {
-          runtime_tasks[t].last_packet_time = millis();
+      if (m_idx < 2) {
+        uint8_t task_slot = 4 + m_idx;
+        if (runtime_tasks[task_slot].active && runtime_tasks[task_slot].dev_type == 3) {
+          runtime_tasks[task_slot].last_packet_time = millis();
         }
       }
       return;
@@ -213,12 +219,16 @@ void handle_ir_code(unsigned long code) {
 void trigger_device(const AliasEntry& alias, unsigned long pc_hold_ms) {
   if (strcmp(alias.type, "relay") == 0) {
     uint8_t r_idx = alias.index;
+    if (r_idx >= 4) return;
+
     relay_state[r_idx] = !relay_state[r_idx];
     digitalWrite(relay_pins[r_idx], relay_state[r_idx] ? HIGH : LOW);
     send_relay_to_pc(r_idx, relay_state[r_idx]);
   }
   else if (strcmp(alias.type, "servo") == 0) {
     uint8_t s_idx = alias.index;
+    if (s_idx >= 4) return;
+
     int target_deg;
 
     if (alias.mid_deg != -1) {
@@ -246,6 +256,8 @@ void trigger_device(const AliasEntry& alias, unsigned long pc_hold_ms) {
   }
   else if (strcmp(alias.type, "motor") == 0) {
     uint8_t m_idx = alias.index;
+    if (m_idx >= 2) return;
+
     String target_side = alias.side;
 
     if (strcmp(alias.side, "left-right") == 0) {
@@ -261,8 +273,10 @@ void trigger_device(const AliasEntry& alias, unsigned long pc_hold_ms) {
     start_motor(m_idx, target_side, alias.power);
     send_motor_to_pc(m_idx, target_side == "right" ? 1 : -1, true, alias.power);
 
+    uint8_t task_slot = 4 + m_idx;
+
     if (run_duration > 0) {
-      runtime_tasks[m_idx] = (RuntimeTask){
+      runtime_tasks[task_slot] = (RuntimeTask){
         .active = true,
         .start_time = millis(),
         .duration = run_duration,
@@ -272,7 +286,7 @@ void trigger_device(const AliasEntry& alias, unsigned long pc_hold_ms) {
         .last_packet_time = 0
       };
     } else if (alias.hold_enabled || pc_hold_ms > 0) {
-      runtime_tasks[m_idx] = (RuntimeTask){
+      runtime_tasks[task_slot] = (RuntimeTask){
         .active = true,
         .start_time = millis(),
         .duration = 0,
@@ -341,7 +355,7 @@ void send_alias_to_pc(const char* name) {
 void send_relay_to_pc(uint8_t index, bool st) {
   StaticJsonDocument<64> doc;
   doc["type"] = "relay";
-  doc["index"] = index + 1;
+  doc["index"] = index;
   doc["enabled"] = st;
   serializeJson(doc, Serial);
   Serial.println();
@@ -350,7 +364,7 @@ void send_relay_to_pc(uint8_t index, bool st) {
 void send_servo_to_pc(uint8_t index, int deg) {
   StaticJsonDocument<64> doc;
   doc["type"] = "servo";
-  doc["index"] = index + 1;
+  doc["index"] = index;
   doc["degs"] = deg;
   serializeJson(doc, Serial);
   Serial.println();
@@ -359,7 +373,7 @@ void send_servo_to_pc(uint8_t index, int deg) {
 void send_motor_to_pc(uint8_t index, int8_t dir, bool enabled, float power) {
   StaticJsonDocument<96> doc;
   doc["type"] = "motor";
-  doc["index"] = index + 1;
+  doc["index"] = index;
   doc["direct"] = dir == -1 ? "left" : "right";
   doc["enabled"] = enabled;
   doc["power"] = power;
