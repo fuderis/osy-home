@@ -10,10 +10,7 @@ use osy_skill::AgentSkill;
 #[serde(rename_all = "snake_case")]
 #[display(rename_all = "snake_case")]
 pub enum SkillKind {
-    #[skill(
-        module = "home",
-        description = "Smart home controlling (relay, motors, servo, etc.)."
-    )]
+    /// Smart home controlling via Arduino Pro Micro board (relay, motors, servo, etc.).
     #[tool(
         name = "update",
         description = "Connects to the smart home controller, checks its firmware version against the latest build, and flashes or updates the device if necessary."

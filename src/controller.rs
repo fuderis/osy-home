@@ -1,6 +1,6 @@
 use crate::{prelude::*, skills::home::RotationMode};
 
-use atoman::{
+use tokio::{
     io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
     sync::{mpsc, oneshot},
     time,
@@ -94,7 +94,7 @@ impl Controller {
         }
 
         let (cmd_tx, cmd_rx) = mpsc::channel(32);
-        atoman::spawn(async move {
+        tokio::spawn(async move {
             Self::worker_loop(stream, cmd_rx).await;
         });
 
@@ -110,13 +110,13 @@ impl Controller {
 
     /// Background worker loop managing asynchronous read/write without blocking.
     async fn worker_loop(stream: SerialStream, mut cmd_rx: mpsc::Receiver<ControllerCommand>) {
-        let (reader_half, mut writer_half) = atoman::io::split(stream);
+        let (reader_half, mut writer_half) = tokio::io::split(stream);
         let mut reader = BufReader::new(reader_half);
         let mut line = String::new();
         let mut pending_reply: Option<oneshot::Sender<Result<String>>> = None;
 
         loop {
-            atoman::select! {
+            tokio::select! {
                 res = reader.read_line(&mut line) => {
                     match res {
                         Ok(0) => {
@@ -220,7 +220,7 @@ impl Controller {
     }
 
     async fn auto_detect_port() -> Result<String> {
-        let ports = atoman::task::spawn_blocking(|| tokio_serial::available_ports())
+        let ports = tokio::task::spawn_blocking(|| tokio_serial::available_ports())
             .await
             .map_err(|e| Error::Custom(format!("Failed to join blocking task: {e}")))?
             .map_err(|e| Error::Custom(format!("Failed to list serial ports: {e}")))?;

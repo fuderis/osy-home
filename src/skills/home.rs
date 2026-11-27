@@ -1,6 +1,6 @@
 use crate::{controller::*, prelude::*};
 
-use atoman::{fs, time};
+use tokio::{fs, time};
 use tokio_serial::SerialPortType;
 
 #[derive(Debug, Deserialize, Schema)]
@@ -64,9 +64,10 @@ pub struct MotorAction {
 pub async fn handle_update(tx: Sender<Bytes>, query: ToolQuery<UpdateAction>) -> Result<()> {
     let ToolQuery { payload, .. } = query;
 
-    tx.send(Event::Thinking(
-        "Checking controller connection and firmware version...".into(),
-    ))?;
+    tx.send(
+        Event::Thinking("Checking controller connection and firmware version...".into()).into(),
+    )
+    .await?;
 
     // try init existing controller
     let mut need_flash = false;
@@ -95,7 +96,7 @@ pub async fn handle_update(tx: Sender<Bytes>, query: ToolQuery<UpdateAction>) ->
                             "Controller is already up to date and connected on `{port_name}`. Ping: {resp}"
                         );
                         info!("{msg}");
-                        tx.send(Event::Answer(msg))?;
+                        tx.send(Event::Answer(msg).into()).await?;
                         return Ok(());
                     }
                 }
@@ -114,7 +115,7 @@ pub async fn handle_update(tx: Sender<Bytes>, query: ToolQuery<UpdateAction>) ->
     let port = if let Some(p) = payload.port.clone() {
         p
     } else {
-        let ports = atoman::spawn_blocking(|| tokio_serial::available_ports())
+        let ports = tokio::task::spawn_blocking(|| tokio_serial::available_ports())
             .await
             .map_err(|e| Error::Custom(format!("Failed to join blocking task: {e}")))?
             .map_err(|e| Error::Custom(format!("Failed to list serial ports: {e}")))?;
@@ -141,7 +142,7 @@ pub async fn handle_update(tx: Sender<Bytes>, query: ToolQuery<UpdateAction>) ->
                 && conf.confirmed()
             {
                 // read available devices list
-                let retry_ports = atoman::spawn_blocking(|| tokio_serial::available_ports())
+                let retry_ports = tokio::task::spawn_blocking(|| tokio_serial::available_ports())
                     .await
                     .map_err(|e| Error::Custom(format!("Failed to join blocking task: {e}")))?
                     .map_err(|e| Error::Custom(format!("Failed to list serial ports: {e}")))?;
@@ -162,9 +163,8 @@ pub async fn handle_update(tx: Sender<Bytes>, query: ToolQuery<UpdateAction>) ->
 
     // flash device if needed
     if need_flash {
-        tx.send(Event::Thinking(
-            "Preparing workspace and rendering config.h...".into(),
-        ))?;
+        tx.send(Event::Thinking("Preparing workspace and rendering config.h...".into()).into())
+            .await?;
 
         let work_dir = path!("$temp/osy-home/sketch");
         fs::create_dir_all(&work_dir).await?;
@@ -172,9 +172,8 @@ pub async fn handle_update(tx: Sender<Bytes>, query: ToolQuery<UpdateAction>) ->
         fs::write(work_dir.join("sketch.ino"), generate_sketch_code()).await?;
         fs::write(work_dir.join("config.h"), generate_config_code()).await?;
 
-        tx.send(Event::Thinking(
-            format!("Compiling and flashing on port {port}...").into(),
-        ))?;
+        tx.send(Event::Thinking(format!("Compiling and flashing on port {port}...").into()).into())
+            .await?;
 
         // free USB port before flashing
         Controller::free().await;
@@ -202,7 +201,7 @@ pub async fn handle_update(tx: Sender<Bytes>, query: ToolQuery<UpdateAction>) ->
 
         let msg = format!("Pro Micro successfully flashed, initialized and connected on `{port}`.");
         info!("{msg}");
-        tx.send(Event::Answer(msg))?;
+        tx.send(Event::Answer(msg).into()).await?;
     }
 
     Ok(())
@@ -231,7 +230,7 @@ pub async fn handle_alias(tx: Sender<Bytes>, query: ToolQuery<AliasAction>) -> R
     };
 
     info!("{msg}");
-    tx.send(Event::Answer(msg))?;
+    tx.send(Event::Answer(msg).into()).await?;
 
     Ok(())
 }
@@ -259,7 +258,7 @@ pub async fn handle_relay(tx: Sender<Bytes>, query: ToolQuery<RelayAction>) -> R
         }
     );
     info!("{msg}");
-    tx.send(Event::Answer(msg))?;
+    tx.send(Event::Answer(msg).into()).await?;
 
     Ok(())
 }
@@ -282,7 +281,7 @@ pub async fn handle_servo(tx: Sender<Bytes>, query: ToolQuery<ServoAction>) -> R
         payload.index, payload.degs
     );
     info!("{msg}");
-    tx.send(Event::Answer(msg))?;
+    tx.send(Event::Answer(msg).into()).await?;
 
     Ok(())
 }
@@ -313,7 +312,7 @@ pub async fn handle_motor(tx: Sender<Bytes>, query: ToolQuery<MotorAction>) -> R
         (payload.power * 100.0) as i32
     );
     info!("{msg}");
-    tx.send(Event::Answer(msg))?;
+    tx.send(Event::Answer(msg).into()).await?;
 
     Ok(())
 }
