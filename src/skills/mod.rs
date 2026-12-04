@@ -3,10 +3,10 @@ pub mod home;
 use crate::prelude::*;
 
 use anylm::Tool;
-use osy_skill::AgentSkill;
+use osy_skill::Skill;
 
 /// System agent skills.
-#[derive(AgentSkill, Clone, Copy, Debug, Display, Serialize, Deserialize, Eq, PartialEq, Hash)]
+#[derive(Skill, Clone, Copy, Debug, Display, Serialize, Deserialize, Eq, PartialEq, Hash)]
 #[serde(rename_all = "snake_case")]
 #[display(rename_all = "snake_case")]
 pub enum SkillKind {

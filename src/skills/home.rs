@@ -134,7 +134,7 @@ pub async fn handle_update(tx: Sender<Bytes>, query: ToolQuery<UpdateAction>) ->
             let confirmation = Dialog::confirm(
                 &tx,
                 "No USB serial ports found automatically. Disconnect other devices and click Yes when ready to flash.",
-                Some(Confirmation::Yes),
+                Some(Confirm::Yes),
                 Duration::from_secs(120),
             ).await?;
 
@@ -188,7 +188,7 @@ pub async fn handle_update(tx: Sender<Bytes>, query: ToolQuery<UpdateAction>) ->
         );
 
         // send command to user CLI
-        let result = Dialog::sudo_script(&tx, cmd, Duration::from_secs(180))
+        let result = Dialog::confirmed_script(&tx, cmd, Duration::from_secs(180))
             .await?
             .ok_or(Error::OperationTimeout)?;
 
