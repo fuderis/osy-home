@@ -12,7 +12,7 @@ pub struct UpdateAction {
 #[derive(Debug, Deserialize, Schema)]
 pub struct AliasAction {
     /// Alias name to execute.
-    pub action: String,
+    pub name: String,
     /// Optional hold duration in milliseconds (for motor holding simulation).
     pub hold: Option<u64>,
 }
@@ -223,15 +223,15 @@ pub async fn handle_alias(tx: Sender<Bytes>, query: ToolQuery<AliasAction>) -> R
         .ok_or_else(|| Error::Custom("Controller not connected.".into()))?;
 
     // send alias command to controller
-    ctrl.set_alias(&payload.action, payload.hold).await?;
+    ctrl.set_alias(&payload.name, payload.hold).await?;
 
     let msg = if let Some(h) = payload.hold {
         format!(
             "Alias `{}` successfully triggered with hold `{}` ms.",
-            payload.action, h
+            payload.name, h
         )
     } else {
-        format!("Alias `{}` successfully triggered.", payload.action)
+        format!("Alias `{}` successfully triggered.", payload.name)
     };
 
     info!("{msg}");
