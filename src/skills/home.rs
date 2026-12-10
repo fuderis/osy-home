@@ -64,10 +64,9 @@ pub struct MotorAction {
 pub async fn handle_update(tx: Sender<Bytes>, query: ToolQuery<UpdateAction>) -> Result<()> {
     let ToolQuery { payload, .. } = query;
 
-    tx.send(
-        Event::Thinking("Checking controller connection and firmware version...".into()).into(),
-    )
-    .await?;
+    event!(Thinking(
+        "Checking controller connection and firmware version..."
+    ))?;
 
     // try init existing controller
     let mut need_flash = false;
@@ -92,11 +91,13 @@ pub async fn handle_update(tx: Sender<Bytes>, query: ToolQuery<UpdateAction>) ->
                     if let Ok(resp) = ctrl.ping().await {
                         let port_name = ctrl.port_name.clone();
                         drop(ctrl_lock);
+
                         let msg = format!(
                             "Controller is already up to date and connected on `{port_name}`. Ping: {resp}"
                         );
                         info!("{msg}");
-                        tx.send(Event::Answer(msg).into()).await?;
+                        event!(Answer(msg))?;
+
                         return Ok(());
                     }
                 }
@@ -131,15 +132,17 @@ pub async fn handle_update(tx: Sender<Bytes>, query: ToolQuery<UpdateAction>) ->
         if let Some(p) = candidate {
             p
         } else {
-            let confirmation = Dialog::confirm(
-                &tx,
-                "No USB serial ports found automatically. Disconnect other devices and click Yes when ready to flash.",
-                Some(Confirm::Yes),
-                Duration::from_secs(120),
-            ).await?;
+            let confirmation = event!(
+                Dialog::confirm(
+                    "No USB serial ports found automatically. Disconnect other devices and click Yes when ready to flash.",
+                    Some(Confirm::Yes)
+                ),
+                120,
+                Option<Confirm>
+            )?;
 
-            if let Some(conf) = confirmation
-                && conf.confirmed()
+            if let Some(Some(conf)) = confirmation
+                && conf != Confirm::No
             {
                 // read available devices list
                 let retry_ports = tokio::task::spawn_blocking(|| tokio_serial::available_ports())
@@ -154,17 +157,17 @@ pub async fn handle_update(tx: Sender<Bytes>, query: ToolQuery<UpdateAction>) ->
                     .map(|p| p.port_name)
                     .ok_or_else(|| Error::Custom("No USB device available for flashing.".into()))?
             } else {
-                return Err(
-                    Error::Custom("Flash aborted by user: no device available.".into()).into(),
-                );
+                return Err(Error::Custom(
+                    "Flash aborted by user or timeout: no device available.".into(),
+                )
+                .into());
             }
         }
     };
 
     // flash device if needed
     if need_flash {
-        tx.send(Event::Thinking("Preparing workspace and rendering config.h...".into()).into())
-            .await?;
+        event!(Thinking("Preparing workspace and rendering config.h..."))?;
 
         let work_dir = path!("$temp/osy-home/sketch");
         fs::create_dir_all(&work_dir).await?;
@@ -172,8 +175,7 @@ pub async fn handle_update(tx: Sender<Bytes>, query: ToolQuery<UpdateAction>) ->
         fs::write(work_dir.join("sketch.ino"), generate_sketch_code()).await?;
         fs::write(work_dir.join("config.h"), generate_config_code()).await?;
 
-        tx.send(Event::Thinking(format!("Compiling and flashing on port {port}...").into()).into())
-            .await?;
+        event!(Thinking("Compiling and flashing on port {port}..."))?;
 
         // free USB port before flashing
         Controller::free().await;
@@ -188,9 +190,12 @@ pub async fn handle_update(tx: Sender<Bytes>, query: ToolQuery<UpdateAction>) ->
         );
 
         // send command to user CLI
-        let result = Dialog::confirmed_script(&tx, cmd, Duration::from_secs(180))
-            .await?
-            .ok_or(Error::OperationTimeout)?;
+        let result = event!(
+            Dialog::silent_script(Shell, cmd),
+            Duration::from_secs(180),
+            CommandResult
+        )?
+        .ok_or(Error::OperationTimeout)?;
 
         if !result.success {
             return Err(Error::Custom(format!("Flash failed: {}", result.stderr)).into());
@@ -201,7 +206,7 @@ pub async fn handle_update(tx: Sender<Bytes>, query: ToolQuery<UpdateAction>) ->
 
         let msg = format!("Pro Micro successfully flashed, initialized and connected on `{port}`.");
         info!("{msg}");
-        tx.send(Event::Answer(msg).into()).await?;
+        event!(Answer(msg))?;
     }
 
     Ok(())
@@ -230,7 +235,7 @@ pub async fn handle_alias(tx: Sender<Bytes>, query: ToolQuery<AliasAction>) -> R
     };
 
     info!("{msg}");
-    tx.send(Event::Answer(msg).into()).await?;
+    event!(Answer(msg))?;
 
     Ok(())
 }
@@ -258,7 +263,7 @@ pub async fn handle_relay(tx: Sender<Bytes>, query: ToolQuery<RelayAction>) -> R
         }
     );
     info!("{msg}");
-    tx.send(Event::Answer(msg).into()).await?;
+    event!(Answer(msg))?;
 
     Ok(())
 }
@@ -281,7 +286,7 @@ pub async fn handle_servo(tx: Sender<Bytes>, query: ToolQuery<ServoAction>) -> R
         payload.index, payload.degs
     );
     info!("{msg}");
-    tx.send(Event::Answer(msg).into()).await?;
+    event!(Answer(msg))?;
 
     Ok(())
 }
@@ -312,7 +317,7 @@ pub async fn handle_motor(tx: Sender<Bytes>, query: ToolQuery<MotorAction>) -> R
         (payload.power * 100.0) as i32
     );
     info!("{msg}");
-    tx.send(Event::Answer(msg).into()).await?;
+    event!(Answer(msg))?;
 
     Ok(())
 }
