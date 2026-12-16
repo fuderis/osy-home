@@ -1,6 +1,7 @@
 //! Agent configuration module.
 
 use crate::prelude::*;
+use atoman::Config;
 
 const MAX_BIND_COUNT: usize = 5;
 
@@ -211,8 +212,7 @@ impl Default for ControllerBinds {
 }
 
 /// Agent configuration.
-#[atoman::config]
-#[derive(Default, Clone, Debug, Serialize, Deserialize)]
+#[derive(Default, Clone, Debug, Serialize, Deserialize, Config)]
 pub struct Config {
     pub binds: ControllerBinds,
 }
