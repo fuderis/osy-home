@@ -1,3 +1,5 @@
+//! Agent skills module.
+
 pub mod home;
 
 use crate::prelude::*;

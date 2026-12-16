@@ -1,3 +1,5 @@
+//! Agent configuration module.
+
 use crate::prelude::*;
 
 const MAX_BIND_COUNT: usize = 5;

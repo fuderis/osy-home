@@ -1,1 +1,1 @@
-
+//! Helper methods module.
